@@ -8,21 +8,41 @@
   "winc": ">=0.4.0",
   "license": "MIT",
   "description": "Toggle per-tab auto-scroll to the end of the editor, and toggle word wrap with Alt+Z.",
-  "categories": ["tools"],
+  "categories": [
+    "tools"
+  ],
   "permissions": [
-    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-scroll-down.exe" },
-    { "kind": "file", "scope": "all" },
+    {
+      "kind": "process",
+      "command": "${plugin:dir}/.winc-bin/winc-scroll-down.exe"
+    },
+    {
+      "kind": "file",
+      "scope": "all"
+    },
     "commands"
   ],
   "main": {
     "command": {
       "windows": "${plugin:dir}/.winc-bin/winc-scroll-down.exe"
     },
-    "platforms": ["windows"]
+    "platforms": [
+      "windows"
+    ],
+    "binaries": {
+      "windows-x64": {
+        "url": "https://github.com/liuzh-fork/winc-scroll-down/releases/download/v0.2.0-8961084/scroll-down-windows-x64.zip",
+        "sha256": "b0a98f0f6ff080afabff1307b48f26984a41364552d4c3aa3da72c41ce3d0be7",
+        "size": 215823
+      }
+    }
   },
   "contributes": {
     "keybindings": [
-      { "key": "alt+z", "command": "main:liuzh-fork.scroll-down.toggle-word-wrap" }
+      {
+        "key": "alt+z",
+        "command": "main:liuzh-fork.scroll-down.toggle-word-wrap"
+      }
     ]
   }
 }
