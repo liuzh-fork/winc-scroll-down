@@ -30,9 +30,9 @@
     ],
     "binaries": {
       "windows-x64": {
-        "url": "https://github.com/liuzh-fork/winc-scroll-down/releases/download/v0.2.0-8961084/scroll-down-windows-x64.zip",
-        "sha256": "b0a98f0f6ff080afabff1307b48f26984a41364552d4c3aa3da72c41ce3d0be7",
-        "size": 215823
+        "url": "https://github.com/liuzh-fork/winc-scroll-down/releases/download/v0.2.1-d16431f/scroll-down-windows-x64.zip",
+        "sha256": "1d233937099d85068c8b1b88b693155810a34df7f4a8b3d9e6a4278653ad8886",
+        "size": 216011
       }
     }
   }
