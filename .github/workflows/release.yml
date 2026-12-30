@@ -8,6 +8,7 @@ on:
       - "plugins/scroll-down/Cargo.toml"
       - "plugins/scroll-down/locales/**"
       - "plugins/scroll-down/LICENSE"
+      - "plugins/scroll-down/icons/**"
       - "plugins/scroll-down/plugin.json"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -91,6 +92,8 @@ jobs:
                   zf.write(plugin_dir / name, arcname=name)
               for loc in sorted((plugin_dir / "locales").glob("*.json")):
                   zf.write(loc, arcname=f"locales/{loc.name}")
+              for icon in sorted((plugin_dir / "icons").glob("*.svg")):
+                  zf.write(icon, arcname=f"icons/{icon.name}")
           with zipfile.ZipFile(full_zip) as zf:
               assert "plugin.json" in zf.namelist(), zf.namelist()
           print(f"packaged {full_zip} ({full_zip.stat().st_size} bytes)")

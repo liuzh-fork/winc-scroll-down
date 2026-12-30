@@ -6,8 +6,7 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 use winc_plugin::{Call, Fault, Handler, Host, Messages, Reply};
 
-const STATUS_ID: &str = "scroll-to-bottom";
-const WRAP_STATUS_ID: &str = "word-wrap";
+const SCROLL_ACTION: &str = "toggle-scroll-bottom";
 const WRAP_ACTION: &str = "toggle-word-wrap";
 const LAST_LINE: u64 = 9_007_199_254_740_991;
 
@@ -47,33 +46,12 @@ impl State {
 #[derive(Default)]
 struct ScrollDown {
     state: Mutex<State>,
-    wrap_enabled: Mutex<Option<bool>>,
 }
 
 impl ScrollDown {
-    fn show_wrap_status(&self, host: &Host, on: bool) {
-        let (text, tooltip) = if on {
-            ("↵", "自动换行已开启 / Word wrap on — 点击关闭")
-        } else {
-            ("→", "自动换行已关闭 / Word wrap off — 点击开启")
-        };
-        host.notify(
-            "winc/setStatus",
-            json!({"id": WRAP_STATUS_ID, "text": text, "tooltip": tooltip, "align": "right"}),
-        );
-    }
-
-    fn refresh_wrap_status(&self, host: &Host) {
-        let on = word_wrap::current_word_wrap();
-        *self.wrap_enabled.lock().unwrap() = Some(on);
-        self.show_wrap_status(host, on);
-    }
-
     fn toggle_word_wrap(&self, host: &Host) {
         match word_wrap::toggle() {
             Ok(on) => {
-                *self.wrap_enabled.lock().unwrap() = Some(on);
-                self.show_wrap_status(host, on);
                 let message = if on {
                     "自动换行已开启（若未立即生效，切换一下窗口焦点即可）/ Word wrap on"
                 } else {
@@ -90,21 +68,6 @@ impl ScrollDown {
         }
     }
 
-    fn show_status(&self, host: &Host, document: Option<u64>, enabled: bool) {
-        let (text, tooltip) = match document {
-            Some(_) if enabled => ("↓", "自动滚动已开启 / Auto-scroll on — click to pause"),
-            Some(_) => ("⇩", "自动滚动已暂停 / Auto-scroll off — click to enable"),
-            None => {
-                host.notify("winc/setStatus", json!({"id": STATUS_ID, "text": null}));
-                return;
-            }
-        };
-        host.notify(
-            "winc/setStatus",
-            json!({"id": STATUS_ID, "text": text, "tooltip": tooltip, "align": "right"}),
-        );
-    }
-
     fn scroll_to_end(host: &Host, document: u64) {
         host.request_then(
             "winc/scrollEditor",
@@ -115,31 +78,42 @@ impl ScrollDown {
 
     fn active_changed(&self, host: &Host, document: Option<u64>) {
         let enabled = self.state.lock().unwrap().activate(document);
-        self.show_status(host, document, enabled);
         if enabled && let Some(document) = document {
             Self::scroll_to_end(host, document);
         }
     }
 
-    fn status_clicked(&self, host: &Host) {
+    fn toggle_scroll(&self, host: &Host) {
         let Some((document, enabled)) = self.state.lock().unwrap().toggle() else {
+            host.notify(
+                "winc/notify",
+                json!({"message": "请先聚焦一个文本编辑标签 / Focus a text editor tab first"}),
+            );
             return;
         };
-        self.show_status(host, Some(document), enabled);
+        let message = if enabled {
+            "当前标签自动滚动已开启 / Auto-scroll on for this tab"
+        } else {
+            "当前标签自动滚动已关闭 / Auto-scroll off for this tab"
+        };
+        host.notify("winc/notify", json!({"message": message}));
         if enabled {
             Self::scroll_to_end(host, document);
         }
     }
 
     fn selection_changed(&self, host: &Host, params: &Value) {
-        let (Some(document), Some(revision)) = (
-            params.get("document").and_then(Value::as_u64),
-            params.get("revision").and_then(Value::as_u64),
-        ) else {
+        let Some(document) = params.get("document").and_then(Value::as_u64) else {
+            return;
+        };
+        let Some(revision) = params.get("revision").and_then(Value::as_u64) else {
             return;
         };
         let should_scroll = {
             let mut state = self.state.lock().unwrap();
+            if state.active != Some(document) {
+                state.active = Some(document);
+            }
             state.enabled(document) && state.revision_changed(document, revision)
         };
         if should_scroll {
@@ -153,23 +127,15 @@ impl Handler for ScrollDown {
         match method {
             "winc/initialize" => {
                 host.notify("winc/watchSelection", json!({"enabled": true}));
-                self.refresh_wrap_status(host);
             }
             "winc/activeEditorChanged" => {
                 self.active_changed(host, params.get("document").and_then(Value::as_u64));
-                self.refresh_wrap_status(host);
             }
-            "winc/statusClicked" if params.get("id").and_then(Value::as_str) == Some(STATUS_ID) => {
-                self.status_clicked(host);
-            }
-            "winc/statusClicked"
-                if params.get("id").and_then(Value::as_str) == Some(WRAP_STATUS_ID) =>
-            {
-                self.toggle_word_wrap(host);
-            }
-            "winc/action" if params.get("action").and_then(Value::as_str) == Some(WRAP_ACTION) => {
-                self.toggle_word_wrap(host);
-            }
+            "winc/action" => match params.get("action").and_then(Value::as_str) {
+                Some(SCROLL_ACTION) => self.toggle_scroll(host),
+                Some(WRAP_ACTION) => self.toggle_word_wrap(host),
+                _ => {}
+            },
             "winc/selectionChanged" => self.selection_changed(host, &params),
             _ => {}
         }
@@ -211,9 +177,9 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use serde_json::{Value, json};
-    use winc_plugin::{Host, Messages};
+    use winc_plugin::{Handler, Host, Messages};
 
-    use super::{Fault, ScrollDown, State, fault_key};
+    use super::{Fault, SCROLL_ACTION, ScrollDown, State, fault_key};
 
     #[derive(Clone, Default)]
     struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -263,35 +229,36 @@ mod tests {
     }
 
     #[test]
-    fn status_click_scrolls_only_the_enabled_document() {
+    fn action_toggles_scroll_only_for_active_document() {
         let sink = Sink::default();
         let host = Host::new(
             sink.clone(),
             Messages::new(&[("en-US", "{}")], fault_key as fn(Fault) -> &'static str),
         );
         let plugin = ScrollDown::default();
-        plugin.active_changed(&host, Some(10));
-        plugin.status_clicked(&host);
-        plugin.active_changed(&host, Some(20));
+        plugin.notify(&host, "winc/activeEditorChanged", json!({"document": 10}));
+        plugin.notify(
+            &host,
+            "winc/action",
+            json!({"action": SCROLL_ACTION, "context": {}}),
+        );
+        plugin.notify(&host, "winc/activeEditorChanged", json!({"document": 20}));
 
         let messages = outgoing(&sink);
-        assert_eq!(messages[0]["method"], "winc/setStatus");
-        assert_eq!(messages[0]["params"]["text"], "⇩");
-        assert_eq!(messages[1]["params"]["text"], "↓");
-        assert_eq!(messages[2]["method"], "winc/scrollEditor");
-        assert_eq!(messages[2]["params"]["document"], 10);
-        assert_eq!(messages[2]["params"]["line"], super::LAST_LINE);
-        assert_eq!(messages[3]["params"]["text"], "⇩");
+        assert_eq!(messages[0]["method"], "winc/notify");
+        assert_eq!(messages[1]["method"], "winc/scrollEditor");
+        assert_eq!(messages[1]["params"]["document"], 10);
+        assert_eq!(messages[1]["params"]["line"], super::LAST_LINE);
 
         plugin.selection_changed(&host, &json!({"document": 10, "revision": 1}));
         plugin.selection_changed(&host, &json!({"document": 10, "revision": 1}));
         plugin.selection_changed(&host, &json!({"document": 10, "revision": 2}));
         plugin.selection_changed(&host, &json!({"document": 20, "revision": 1}));
         let messages = outgoing(&sink);
-        assert_eq!(messages.len(), 6);
-        assert_eq!(messages[4]["method"], "winc/scrollEditor");
-        assert_eq!(messages[4]["params"]["document"], 10);
-        assert_eq!(messages[5]["method"], "winc/scrollEditor");
-        assert_eq!(messages[5]["params"]["document"], 10);
+        assert_eq!(messages.len(), 4);
+        assert_eq!(messages[2]["method"], "winc/scrollEditor");
+        assert_eq!(messages[2]["params"]["document"], 10);
+        assert_eq!(messages[3]["method"], "winc/scrollEditor");
+        assert_eq!(messages[3]["params"]["document"], 10);
     }
 }

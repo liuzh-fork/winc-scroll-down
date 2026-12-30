@@ -7,5 +7,7 @@
   "fault.busy": "The plugin is busy",
   "fault.target": "The target is unavailable",
   "fault.failed": "The request failed",
-  "fault.cancelled": "The request was cancelled"
+  "fault.cancelled": "The request was cancelled",
+  "button.scrollBottom": "Toggle auto-scroll to bottom for current tab",
+  "button.wordWrap": "Toggle word wrap"
 }

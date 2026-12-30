@@ -7,5 +7,7 @@
   "fault.busy": "插件正忙",
   "fault.target": "目标不可用",
   "fault.failed": "请求失败",
-  "fault.cancelled": "请求已取消"
+  "fault.cancelled": "请求已取消",
+  "button.scrollBottom": "切换当前标签自动滚动到底部",
+  "button.wordWrap": "切换自动换行显示"
 }

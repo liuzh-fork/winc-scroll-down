@@ -2,8 +2,8 @@
 
 Winc 代码插件，提供两个功能：
 
-1. **自动滚动到底部**：在右下角状态栏显示向下箭头（`⇩` / `↓`）。点击箭头可为当前标签单独开启或关闭自动滚动；开启后，编辑内容变化时会滚动到末尾。切换标签会显示该标签自己的开关状态。
-2. **自动换行切换（状态栏图标）**：点击右下角状态栏的换行图标（`→` / `↵`）即可切换自动换行显示。插件不会抢占或绑定 `Alt+Z` 快捷键；在 VS Code 快捷键模式下，`Alt+Z` 仍由 Winc 原生处理。图标切换通过修改用户配置文件 `config.json` 中的 `editor.wordWrap` 实现，保留其余配置与注释；如果窗口未立即刷新，切换一次窗口焦点（Alt+Tab）即可生效。
+1. **自动滚动到底部**：在右下角状态栏显示向下箭头图标按钮。点击图标为当前标签开启或关闭自动滚动（弹出提示告知开关状态）；开启后，编辑内容变化时会滚动到末尾，每个标签的开关状态互相独立。
+2. **自动换行切换**：点击右下角状态栏的换行图标按钮即可切换自动换行显示。插件不会抢占或绑定 `Alt+Z` 快捷键；在 VS Code 快捷键模式下，`Alt+Z` 仍由 Winc 原生处理。图标切换通过修改用户配置文件 `config.json` 中的 `editor.wordWrap` 实现，保留其余配置与注释；如果窗口未立即刷新，切换一次窗口焦点（Alt+Tab）即可生效。
 
 插件只监视活动文档的版本号，不读取或保存文档内容。为了跟踪工作区外的标签与写入用户 `config.json`，清单申请了全部文件访问权限；安装时请按需批准。
 
@@ -44,8 +44,8 @@ cp target/release/winc-scroll-down plugins/scroll-down/.winc-bin/
 
 A Winc code plugin with two features:
 
-1. **Scroll to bottom**: adds a down-arrow status item at the bottom right (`⇩` / `↓`). Click it to toggle auto-scroll for the current tab; enabled tabs scroll to the end on document changes.
-2. **Word wrap toggle (status bar icon)**: click the word-wrap status icon (`→` / `↵`) to toggle `editor.wordWrap` in your user `config.json`. The plugin does not bind or intercept `Alt+Z` (in VS Code keymap mode, native `Alt+Z` remains Winc's own shortcut). Other settings and comments are preserved. If the wrap layout does not refresh immediately, switching window focus away and back (Alt+Tab) applies it.
+1. **Scroll to bottom**: adds a down-arrow button on the status bar at the bottom right. Click it to toggle auto-scroll for the current tab; enabled tabs scroll to the end on document changes.
+2. **Word wrap toggle**: click the word-wrap icon button on the status bar to toggle `editor.wordWrap` in your user `config.json`. The plugin does not bind or intercept `Alt+Z` (in VS Code keymap mode, native `Alt+Z` remains Winc's own shortcut). Other settings and comments are preserved. If the wrap layout does not refresh immediately, switching window focus away and back (Alt+Tab) applies it.
 
 ### Install from GitHub
 

@@ -28,11 +28,7 @@ pub fn config_path() -> Option<PathBuf> {
     Some(base.join("winc").join("config.json"))
 }
 
-/// Current `editor.wordWrap` value in user config (defaults to `false`).
-pub fn current_word_wrap() -> bool {
-    current_word_wrap_in(config_path())
-}
-
+#[cfg(test)]
 fn current_word_wrap_in(path: Option<PathBuf>) -> bool {
     path.and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|text| parse_config_value(&text))
