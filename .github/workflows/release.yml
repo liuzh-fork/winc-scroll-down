@@ -1,0 +1,165 @@
+name: Release binaries
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/scroll-down/src/**"
+      - "plugins/scroll-down/Cargo.toml"
+      - "plugins/scroll-down/locales/**"
+      - "plugins/scroll-down/LICENSE"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/release.yml"
+      - "scripts/update_binaries.py"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0); defaults to version + commit sha"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PLUGIN_FOLDER: scroll-down
+  PLUGIN_CRATE: winc-scroll-down
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo fmt --all --check
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+          - name: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - name: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust target
+        run: |
+          rustup toolchain install stable --profile minimal --target "${{ matrix.target }}" --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        env:
+          TARGET_TRIPLE: ${{ matrix.target }}
+        run: cargo build --release --target "$TARGET_TRIPLE" -p "$PLUGIN_CRATE"
+      - name: Package zip
+        env:
+          TARGET_TRIPLE: ${{ matrix.target }}
+          TARGET_NAME: ${{ matrix.name }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, zipfile
+          ext = ".exe" if os.environ["RUNNER_OS"] == "Windows" else ""
+          binary = f"{os.environ['PLUGIN_CRATE']}{ext}"
+          src = pathlib.Path("target") / os.environ["TARGET_TRIPLE"] / "release" / binary
+          if not src.is_file():
+              raise SystemExit(f"missing binary: {src}")
+          out_dir = pathlib.Path("dist")
+          out_dir.mkdir(exist_ok=True)
+          dest = out_dir / f"{os.environ['PLUGIN_FOLDER']}-{os.environ['TARGET_NAME']}.zip"
+          info = zipfile.ZipInfo.from_file(src, arcname=binary)
+          info.compress_type = zipfile.ZIP_DEFLATED
+          if not ext:
+              info.external_attr = (0o100755 & 0xFFFF) << 16
+          with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              zf.writestr(info, src.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+          with zipfile.ZipFile(dest) as zf:
+              if zf.namelist() != [binary]:
+                  raise SystemExit(f"unexpected zip entries: {zf.namelist()}")
+              info = zf.getinfo(binary)
+              if not ext and (info.external_attr >> 16) & 0o111 == 0:
+                  raise SystemExit(f"executable bit not preserved for {binary}")
+          print(f"packaged {dest} ({dest.stat().st_size} bytes)")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.name }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zip-*
+          path: dist
+          merge-multiple: true
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            tag="${{ github.ref_name }}"
+          else
+            version=$(python3 -c 'import json; print(json.load(open("plugins/scroll-down/plugin.json"))["version"])')
+            tag="v${version}-$(echo "${{ github.sha }}" | cut -c1-7)"
+          fi
+          case "$tag" in
+            v*) ;;
+            *) echo "Tag must start with v: $tag" >&2; exit 1 ;;
+          esac
+          echo "name=$tag" >> "$GITHUB_OUTPUT"
+      - name: Update main.binaries and create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          python3 scripts/update_binaries.py "$TAG" dist
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- plugins/scroll-down/plugin.json; then
+            git add plugins/scroll-down/plugin.json
+            git commit -m "chore: record main.binaries for $TAG [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+          gh release create "$TAG" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$(git rev-parse HEAD)" \
+            --title "$TAG" \
+            --generate-notes

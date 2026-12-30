@@ -4,11 +4,11 @@
   "type": "code",
   "id": "liuzh-fork.scroll-down",
   "name": "Scroll to Bottom",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "winc": ">=0.4.0",
   "license": "MIT",
-  "description": "Toggle per-tab auto-scroll to the end of the editor.",
-  "categories": ["productivity"],
+  "description": "Toggle per-tab auto-scroll to the end of the editor, and toggle word wrap with Alt+Z.",
+  "categories": ["tools"],
   "permissions": [
     { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-scroll-down" },
     { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-scroll-down.exe" },
@@ -21,7 +21,11 @@
       "linux": "${plugin:dir}/.winc-bin/winc-scroll-down",
       "windows": "${plugin:dir}/.winc-bin/winc-scroll-down.exe"
     },
-    "platforms": ["macos", "linux", "windows"],
-    "binaries": {}
+    "platforms": ["macos", "linux", "windows"]
+  },
+  "contributes": {
+    "keybindings": [
+      { "key": "alt+z", "command": "main:liuzh-fork.scroll-down.toggle-word-wrap" }
+    ]
   }
 }

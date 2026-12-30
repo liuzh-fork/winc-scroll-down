@@ -1,3 +1,5 @@
+mod word_wrap;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -5,6 +7,8 @@ use serde_json::{Value, json};
 use winc_plugin::{Call, Fault, Handler, Host, Messages, Reply};
 
 const STATUS_ID: &str = "scroll-to-bottom";
+const WRAP_STATUS_ID: &str = "word-wrap";
+const WRAP_ACTION: &str = "toggle-word-wrap";
 const LAST_LINE: u64 = 9_007_199_254_740_991;
 
 #[derive(Default)]
@@ -43,9 +47,49 @@ impl State {
 #[derive(Default)]
 struct ScrollDown {
     state: Mutex<State>,
+    wrap_enabled: Mutex<Option<bool>>,
 }
 
 impl ScrollDown {
+    fn show_wrap_status(&self, host: &Host, on: bool) {
+        let (text, tooltip) = if on {
+            ("↵", "自动换行已开启 / Word wrap on — Alt+Z 或点击关闭")
+        } else {
+            ("→", "自动换行已关闭 / Word wrap off — Alt+Z 或点击开启")
+        };
+        host.notify(
+            "winc/setStatus",
+            json!({"id": WRAP_STATUS_ID, "text": text, "tooltip": tooltip, "align": "right"}),
+        );
+    }
+
+    fn refresh_wrap_status(&self, host: &Host) {
+        let on = word_wrap::current_word_wrap();
+        *self.wrap_enabled.lock().unwrap() = Some(on);
+        self.show_wrap_status(host, on);
+    }
+
+    fn toggle_word_wrap(&self, host: &Host) {
+        match word_wrap::toggle() {
+            Ok(on) => {
+                *self.wrap_enabled.lock().unwrap() = Some(on);
+                self.show_wrap_status(host, on);
+                let message = if on {
+                    "自动换行已开启（若未立即生效，切换一下窗口焦点即可）/ Word wrap on"
+                } else {
+                    "自动换行已关闭（若未立即生效，切换一下窗口焦点即可）/ Word wrap off"
+                };
+                host.notify("winc/notify", json!({"message": message}));
+            }
+            Err(error) => {
+                host.notify(
+                    "winc/notify",
+                    json!({"message": format!("无法切换自动换行 / Failed to toggle word wrap: {error}"), "level": "error"}),
+                );
+            }
+        }
+    }
+
     fn show_status(&self, host: &Host, document: Option<u64>, enabled: bool) {
         let (text, tooltip) = match document {
             Some(_) if enabled => ("↓", "自动滚动已开启 / Auto-scroll on — click to pause"),
@@ -72,10 +116,8 @@ impl ScrollDown {
     fn active_changed(&self, host: &Host, document: Option<u64>) {
         let enabled = self.state.lock().unwrap().activate(document);
         self.show_status(host, document, enabled);
-        if enabled {
-            if let Some(document) = document {
-                Self::scroll_to_end(host, document);
-            }
+        if enabled && let Some(document) = document {
+            Self::scroll_to_end(host, document);
         }
     }
 
@@ -111,12 +153,22 @@ impl Handler for ScrollDown {
         match method {
             "winc/initialize" => {
                 host.notify("winc/watchSelection", json!({"enabled": true}));
+                self.refresh_wrap_status(host);
             }
             "winc/activeEditorChanged" => {
                 self.active_changed(host, params.get("document").and_then(Value::as_u64));
+                self.refresh_wrap_status(host);
             }
             "winc/statusClicked" if params.get("id").and_then(Value::as_str) == Some(STATUS_ID) => {
                 self.status_clicked(host);
+            }
+            "winc/statusClicked"
+                if params.get("id").and_then(Value::as_str) == Some(WRAP_STATUS_ID) =>
+            {
+                self.toggle_word_wrap(host);
+            }
+            "winc/action" if params.get("action").and_then(Value::as_str) == Some(WRAP_ACTION) => {
+                self.toggle_word_wrap(host);
             }
             "winc/selectionChanged" => self.selection_changed(host, &params),
             _ => {}
