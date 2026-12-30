@@ -53,9 +53,9 @@ struct ScrollDown {
 impl ScrollDown {
     fn show_wrap_status(&self, host: &Host, on: bool) {
         let (text, tooltip) = if on {
-            ("↵", "自动换行已开启 / Word wrap on — Alt+Z 或点击关闭")
+            ("↵", "自动换行已开启 / Word wrap on — 点击关闭")
         } else {
-            ("→", "自动换行已关闭 / Word wrap off — Alt+Z 或点击开启")
+            ("→", "自动换行已关闭 / Word wrap off — 点击开启")
         };
         host.notify(
             "winc/setStatus",
