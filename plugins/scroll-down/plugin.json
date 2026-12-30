@@ -4,7 +4,7 @@
   "type": "code",
   "id": "liuzh-fork.scroll-down",
   "name": "Scroll to Bottom",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "winc": ">=0.4.0",
   "license": "MIT",
   "description": "Toggle per-tab auto-scroll to the end of the editor, plus a status bar icon to toggle word wrap.",
@@ -34,6 +34,9 @@
         "sha256": "1d233937099d85068c8b1b88b693155810a34df7f4a8b3d9e6a4278653ad8886",
         "size": 216011
       }
-    }
+    },
+    "documents": [
+      "*"
+    ]
   }
 }
