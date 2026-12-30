@@ -2,8 +2,9 @@
 """Write `main.binaries` into plugins/scroll-down/plugin.json from built release ZIPs.
 
 Usage: python3 scripts/update_binaries.py <tag> <dist_dir>
-Each ZIP must be named scroll-down-<target>.zip for target in:
-macos-arm64, macos-x64, linux-arm64, linux-x64, windows-arm64, windows-x64.
+Each ZIP must be named scroll-down-<target>.zip for target in TARGETS below.
+Note: these ZIPs are prebuilt binary payloads unpacked into `.winc-bin` by Winc
+(not standalone plugin ZIPs; do not unzip them manually to install).
 """
 
 import hashlib
@@ -14,11 +15,6 @@ from pathlib import Path
 REPO = "liuzh-fork/winc-scroll-down"
 PLUGIN = "scroll-down"
 TARGETS = [
-    "macos-arm64",
-    "macos-x64",
-    "linux-arm64",
-    "linux-x64",
-    "windows-arm64",
     "windows-x64",
 ]
 

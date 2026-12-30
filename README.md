@@ -9,7 +9,9 @@ Winc 代码插件，提供两个功能：
 
 ## 从 GitHub 安装（推荐）
 
-GitHub Actions 会在每次代码更新推送到 `main` 后自动构建六个平台的可执行程序（macOS / Linux / Windows 的 x64 与 arm64），打包发布到 GitHub Release，并把带校验的 `main.binaries` 写回 `plugins/scroll-down/plugin.json`。
+开发阶段 GitHub Actions 只构建 **Windows x64** 版本（`windows-x64`）。每次代码更新推送到 `main` 后，Action 会构建 `winc-scroll-down.exe`、发布 GitHub Release，并把该 Release 压缩包的下载地址、SHA-256 和大小写入 `plugins/scroll-down/plugin.json` 的 `main.binaries`，自动提交回 `main`。
+
+### 方式一：从 Git 地址安装（最省事）
 
 在 Winc 中打开 **Settings > Plugins > Install from Git…**（从 Git 安装），输入仓库地址：
 
@@ -17,7 +19,13 @@ GitHub Actions 会在每次代码更新推送到 `main` 后自动构建六个平
 https://github.com/liuzh-fork/winc-scroll-down
 ```
 
-Winc 克隆仓库后按 `main.binaries` 下载对应平台的预编译程序 ZIP，核对大小与 SHA-256，并解压到插件目录的 `.winc-bin` 中，随后即可启用插件（无需本机安装 Rust）。后续在插件页面点击更新即可拉取新版本。
+Winc 克隆仓库后按 `main.binaries` 自动下载 `scroll-down-windows-x64.zip`（里面只有 `winc-scroll-down.exe`），核对大小与 SHA-256，并直接解压到插件目录的 `.winc-bin` 中。**不需要手动下载或解压任何压缩包。**
+
+### 方式二：下载 ZIP 手动安装
+
+在仓库的 GitHub **Releases** 页面（不是 Actions 的 Artifacts 页面）下载 `scroll-down-plugin.zip`，然后在 Winc 中从 ZIP 安装即可（Winc 会自动根据清单下载 `main.binaries` 里的程序包）。
+
+> 注意：不要下载 Actions 列表里的 Artifact（`packages.zip` / `zip-windows-x64.zip`），那是 Actions 的外层打包，里面还套着内层 zip；也不要直接把 `scroll-down-windows-x64.zip` 当成插件包安装——它是给 `main.binaries` 用的纯程序压缩包（只有 exe，没有 `plugin.json`）。
 
 ## 本地构建与开发安装
 
@@ -41,7 +49,7 @@ A Winc code plugin with two features:
 
 ### Install from GitHub
 
-GitHub Actions builds prebuilt binaries for macOS, Linux, and Windows (x64 and arm64) on every source push to `main`, publishes them to GitHub Releases, and records their URLs, sizes, and SHA-256 digests in `main.binaries` in `plugins/scroll-down/plugin.json`.
+During development GitHub Actions builds **Windows x64** binaries on pushes to `main`, publishes them to GitHub Releases, and records their URLs, sizes, and SHA-256 digests in `main.binaries` in `plugins/scroll-down/plugin.json`.
 
 In Winc, open **Settings > Plugins > Install from Git…** and enter:
 

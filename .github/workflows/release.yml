@@ -8,6 +8,7 @@ on:
       - "plugins/scroll-down/Cargo.toml"
       - "plugins/scroll-down/locales/**"
       - "plugins/scroll-down/LICENSE"
+      - "plugins/scroll-down/plugin.json"
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/release.yml"
@@ -22,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-binaries
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: bash
@@ -33,11 +38,13 @@ env:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -45,84 +52,52 @@ jobs:
 
   build:
     needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macos
-            os: macos-14
-            targets: aarch64-apple-darwin x86_64-apple-darwin
-            names: macos-arm64 macos-x64
-          - name: linux-arm64
-            os: ubuntu-22.04-arm
-            targets: aarch64-unknown-linux-gnu
-            names: linux-arm64
-          - name: linux-x64
-            os: ubuntu-22.04
-            targets: x86_64-unknown-linux-gnu
-            names: linux-x64
-          - name: windows-arm64
-            os: windows-11-arm
-            targets: aarch64-pc-windows-msvc
-            names: windows-arm64
-          - name: windows-x64
-            os: windows-latest
-            targets: x86_64-pc-windows-msvc
-            names: windows-x64
-    runs-on: ${{ matrix.os }}
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust targets
-        env:
-          TARGETS: ${{ matrix.targets }}
+      - name: Install Rust target
         run: |
-          for target in $TARGETS; do
-            rustup toolchain install stable --profile minimal --target "$target" --no-self-update
-          done
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc --no-self-update
           rustup default stable
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        env:
-          TARGETS: ${{ matrix.targets }}
-        run: |
-          for target in $TARGETS; do
-            cargo build --release --target "$target" -p "$PLUGIN_CRATE"
-          done
-      - name: Package zip
-        env:
-          TARGETS: ${{ matrix.targets }}
-          TARGET_NAMES: ${{ matrix.names }}
+        run: cargo build --release --target x86_64-pc-windows-msvc -p "$PLUGIN_CRATE"
+      - name: Package zips
         run: |
           python3 - <<'PY'
           import os, pathlib, zipfile
-          ext = ".exe" if os.environ["RUNNER_OS"] == "Windows" else ""
-          binary = f"{os.environ['PLUGIN_CRATE']}{ext}"
+          binary = f"{os.environ['PLUGIN_CRATE']}.exe"
+          src = pathlib.Path("target") / "x86_64-pc-windows-msvc" / "release" / binary
+          if not src.is_file():
+              raise SystemExit(f"missing binary: {src}")
+          plugin_dir = pathlib.Path("plugins") / "scroll-down"
           out_dir = pathlib.Path("dist")
           out_dir.mkdir(exist_ok=True)
-          for target, name in zip(os.environ["TARGETS"].split(), os.environ["TARGET_NAMES"].split()):
-              src = pathlib.Path("target") / target / "release" / binary
-              if not src.is_file():
-                  raise SystemExit(f"missing binary: {src}")
-              dest = out_dir / f"{os.environ['PLUGIN_FOLDER']}-{name}.zip"
-              info = zipfile.ZipInfo.from_file(src, arcname=binary)
-              info.compress_type = zipfile.ZIP_DEFLATED
-              if not ext:
-                  info.external_attr = (0o100755 & 0xFFFF) << 16
-              with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                  zf.writestr(info, src.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-              with zipfile.ZipFile(dest) as zf:
-                  if zf.namelist() != [binary]:
-                      raise SystemExit(f"unexpected zip entries: {zf.namelist()}")
-                  info = zf.getinfo(binary)
-                  if not ext and (info.external_attr >> 16) & 0o111 == 0:
-                      raise SystemExit(f"executable bit not preserved for {binary}")
-              print(f"packaged {dest} ({dest.stat().st_size} bytes)")
+
+          # 1) Binary payload for main.binaries (Winc unpacks this into .winc-bin/).
+          bin_zip = out_dir / "scroll-down-windows-x64.zip"
+          info = zipfile.ZipInfo.from_file(src, arcname=binary)
+          info.compress_type = zipfile.ZIP_DEFLATED
+          with zipfile.ZipFile(bin_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              zf.writestr(info, src.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+          with zipfile.ZipFile(bin_zip) as zf:
+              assert zf.namelist() == [binary], zf.namelist()
+          print(f"packaged {bin_zip} ({bin_zip.stat().st_size} bytes)")
+
+          # 2) Full plugin folder zip for manual "Install from ZIP" in Winc UI.
+          full_zip = out_dir / "scroll-down-plugin.zip"
+          with zipfile.ZipFile(full_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for name in ["plugin.json", "LICENSE"]:
+                  zf.write(plugin_dir / name, arcname=name)
+              for loc in sorted((plugin_dir / "locales").glob("*.json")):
+                  zf.write(loc, arcname=f"locales/{loc.name}")
+          with zipfile.ZipFile(full_zip) as zf:
+              assert "plugin.json" in zf.namelist(), zf.namelist()
+          print(f"packaged {full_zip} ({full_zip.stat().st_size} bytes)")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: zip-${{ matrix.name }}
+          name: packages
           path: dist/*.zip
           if-no-files-found: error
 
@@ -137,9 +112,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: zip-*
+          name: packages
           path: dist
-          merge-multiple: true
       - name: Resolve release tag
         id: tag
         env:
@@ -147,8 +121,6 @@ jobs:
         run: |
           if [ -n "$INPUT_TAG" ]; then
             tag="$INPUT_TAG"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            tag="${{ github.ref_name }}"
           else
             version=$(python3 -c 'import json; print(json.load(open("plugins/scroll-down/plugin.json"))["version"])')
             tag="v${version}-$(echo "${{ github.sha }}" | cut -c1-7)"

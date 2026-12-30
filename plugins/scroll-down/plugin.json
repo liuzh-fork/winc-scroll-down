@@ -10,18 +10,15 @@
   "description": "Toggle per-tab auto-scroll to the end of the editor, and toggle word wrap with Alt+Z.",
   "categories": ["tools"],
   "permissions": [
-    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-scroll-down" },
     { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-scroll-down.exe" },
     { "kind": "file", "scope": "all" },
     "commands"
   ],
   "main": {
     "command": {
-      "macos": "${plugin:dir}/.winc-bin/winc-scroll-down",
-      "linux": "${plugin:dir}/.winc-bin/winc-scroll-down",
       "windows": "${plugin:dir}/.winc-bin/winc-scroll-down.exe"
     },
-    "platforms": ["macos", "linux", "windows"]
+    "platforms": ["windows"]
   },
   "contributes": {
     "keybindings": [
