@@ -1,0 +1,11 @@
+{
+  "fault.method": "Unsupported request",
+  "fault.invalid": "Invalid request",
+  "fault.limit": "Request limit exceeded",
+  "fault.stale": "The request is no longer current",
+  "fault.readonly": "The target is read-only",
+  "fault.busy": "The plugin is busy",
+  "fault.target": "The target is unavailable",
+  "fault.failed": "The request failed",
+  "fault.cancelled": "The request was cancelled"
+}

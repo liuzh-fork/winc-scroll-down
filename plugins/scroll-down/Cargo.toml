@@ -1,0 +1,13 @@
+[package]
+name = "winc-scroll-down"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "winc-scroll-down"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1.0.157"
+winc-plugin = { git = "https://github.com/DEEIX-AI/winc-plugins", rev = "cc47daae3ec2344517cf4ce97934c811df752efd" }

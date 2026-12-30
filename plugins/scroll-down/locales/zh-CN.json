@@ -1,0 +1,11 @@
+{
+  "fault.method": "不支持的请求",
+  "fault.invalid": "请求无效",
+  "fault.limit": "请求超出限制",
+  "fault.stale": "请求已过期",
+  "fault.readonly": "目标为只读",
+  "fault.busy": "插件正忙",
+  "fault.target": "目标不可用",
+  "fault.failed": "请求失败",
+  "fault.cancelled": "请求已取消"
+}
